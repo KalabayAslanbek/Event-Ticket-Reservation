@@ -1,0 +1,10 @@
+# Thesis sources (kept locally, not published)
+/docs/thesis/main.tex
+/diagrams/
+
+# Experiment output
+/results/
+
+# Build output
+/bin/
+*.exe

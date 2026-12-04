@@ -1,0 +1,65 @@
+services:
+  db:
+    # Pinned minor version so that all measurements run on the same PostgreSQL build.
+    image: postgres:18.7
+    environment:
+      POSTGRES_USER: tickets
+      POSTGRES_PASSWORD: tickets
+      POSTGRES_DB: tickets
+    ports:
+      # Host port 5433, so it does not clash with other local PostgreSQL instances.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # Named volume (not a Windows bind mount): bind mounts through WSL2 are slow
+      # and would distort commit latency. PostgreSQL 18 images keep data under
+      # /var/lib/postgresql/18/docker, so the volume is mounted one level higher.
+      - pgdata:/var/lib/postgresql
+      # On an empty volume, the init script creates the test database and applies
+      # migrations/*.sql to both databases.
+      - ./migrations:/migrations:ro
+      - ./docker/postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tickets -d tickets"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  app:
+    build:
+      context: .
+      target: server
+    image: event-ticket-reservation-app
+    environment:
+      # Inside the container the service must listen on all interfaces.
+      ADDR: ":8080"
+      DATABASE_URL: postgres://tickets:tickets@db:5432/tickets
+      POOL_SIZE: ${POOL_SIZE:-20}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Longer than the service's own 10 s shutdown timeout, so that running
+    # requests can finish before docker stop kills the process.
+    stop_grace_period: 15s
+
+  # Load generator, started only on demand:
+  #   docker compose run --rm loadgen -strategy atomic -kind seat -buyers 1000
+  # It runs inside the Compose network because Windows refuses more than a few
+  # hundred simultaneous connections from the host to a local port.
+  loadgen:
+    profiles: [loadgen]
+    build:
+      context: .
+      target: loadgen
+    image: event-ticket-reservation-loadgen
+    # Flags given to "docker compose run" are appended to these.
+    entrypoint: ["/loadgen", "-url", "http://app:8080", "-out", "/results"]
+    volumes:
+      - ./results:/results
+    depends_on:
+      app:
+        condition: service_started
+
+volumes:
+  pgdata:

@@ -1,0 +1,11 @@
+# Only go.mod, go.sum, cmd/ and internal/ are needed to build the service.
+.git
+bin
+diagrams
+docs
+results
+scenarios
+analysis
+migrations
+docker
+*.md

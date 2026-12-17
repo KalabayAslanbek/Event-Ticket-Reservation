@@ -1,0 +1,12 @@
+{
+  "name": "seat-hot",
+  "description": "Seats, high contention: 1000 buyers choose among the first 10 of 500 seats.",
+  "kind": "seat",
+  "seats": 500,
+  "hotSet": 10,
+  "buyers": 1000,
+  "seed": 1,
+  "strategies": ["pessimistic", "optimistic", "repeatable-read", "serializable", "atomic"],
+  "warmup": 1,
+  "repetitions": 5
+}

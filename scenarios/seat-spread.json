@@ -1,0 +1,12 @@
+{
+  "name": "seat-spread",
+  "description": "Seats, low contention: 1000 buyers choose among all 2000 seats.",
+  "kind": "seat",
+  "seats": 2000,
+  "hotSet": 2000,
+  "buyers": 1000,
+  "seed": 1,
+  "strategies": ["pessimistic", "optimistic", "repeatable-read", "serializable", "atomic"],
+  "warmup": 1,
+  "repetitions": 5
+}

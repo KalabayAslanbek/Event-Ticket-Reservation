@@ -45,6 +45,7 @@ services:
 
   # Load generator, started only on demand:
   #   docker compose run --rm loadgen -strategy atomic -kind seat -buyers 1000
+  #   docker compose run --rm loadgen -scenarios /scenarios
   # It runs inside the Compose network because Windows refuses more than a few
   # hundred simultaneous connections from the host to a local port.
   loadgen:
@@ -57,6 +58,7 @@ services:
     entrypoint: ["/loadgen", "-url", "http://app:8080", "-out", "/results"]
     volumes:
       - ./results:/results
+      - ./scenarios:/scenarios:ro
     depends_on:
       app:
         condition: service_started

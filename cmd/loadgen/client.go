@@ -24,13 +24,16 @@ const requestTimeout = 2 * time.Minute
 // thousand arrive at once.
 const maxParallelDials = 64
 
+// idleSettle is the pause between the warm-up and the release of the buyers.
+const idleSettle = 200 * time.Millisecond
+
 // client talks to the ticket service.
 type client struct {
 	baseURL string
 	http    *http.Client
 
 	dialSlots chan struct{} // semaphore: one element per connection being opened
-	dials     atomic.Int64  // connections opened so far
+	open      atomic.Int64  // connections currently open
 }
 
 // newClient returns a client that keeps up to conns idle connections to the
@@ -49,10 +52,10 @@ func newClient(baseURL string, conns int) *client {
 			defer func() { <-c.dialSlots }()
 			conn, err := dialer.DialContext(ctx, network, addr)
 			if err != nil {
-				return nil, fmt.Errorf("after %d open connections: %w", c.dials.Load(), err)
+				return nil, fmt.Errorf("after %d open connections: %w", c.open.Load(), err)
 			}
-			c.dials.Add(1)
-			return conn, nil
+			c.open.Add(1)
+			return &countedConn{Conn: conn, open: &c.open}, nil
 		},
 		MaxIdleConns:        conns,
 		MaxIdleConnsPerHost: conns,
@@ -60,6 +63,20 @@ func newClient(baseURL string, conns int) *client {
 	}
 	c.http = &http.Client{Transport: transport, Timeout: requestTimeout}
 	return c
+}
+
+// countedConn decrements the number of open connections when it is closed,
+// by either side, so that the warm-up of every run can reopen the
+// connections that were closed since the previous run.
+type countedConn struct {
+	net.Conn
+	open   *atomic.Int64
+	closed sync.Once
+}
+
+func (c *countedConn) Close() error {
+	c.closed.Do(func() { c.open.Add(-1) })
+	return c.Conn.Close()
 }
 
 // do sends a request with an optional JSON body and decodes a JSON answer
@@ -126,10 +143,11 @@ type prepareRequest struct {
 }
 
 type prepareResponse struct {
-	EventID int64   `json:"eventId"`
-	SeatIDs []int64 `json:"seatIds"`
-	UserIDs []int64 `json:"userIds"`
-	Error   string  `json:"error"`
+	EventID  int64   `json:"eventId"`
+	SeatIDs  []int64 `json:"seatIds"`
+	UserIDs  []int64 `json:"userIds"`
+	PoolSize int32   `json:"poolSize"`
+	Error    string  `json:"error"`
 }
 
 func (c *client) prepare(ctx context.Context, req prepareRequest) (prepareResponse, error) {
@@ -168,12 +186,20 @@ func (c *client) verify(ctx context.Context) (verifyResponse, error) {
 // connection open one in the measured part, which the summary reports.
 func (c *client) warmUp(ctx context.Context, n int, path string) (int, error) {
 	const maxRounds = 20
-	for round := 0; round < maxRounds && c.dials.Load() < int64(n); round++ {
+	for round := 0; round < maxRounds && c.open.Load() < int64(n); round++ {
 		if err := c.warmUpRound(ctx, n, path); err != nil {
 			return 0, err
 		}
 	}
-	return int(c.dials.Load()), nil
+	// The transport puts a connection back into the idle pool shortly after
+	// its answer has been read, so a buyer released right now could still
+	// find some connections busy and open new ones.
+	select {
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case <-time.After(idleSettle):
+	}
+	return int(c.open.Load()), nil
 }
 
 func (c *client) warmUpRound(ctx context.Context, n int, path string) error {

@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Serializable is the same code as Serializable at the Serializable level
+// Serializable is the same code as RepeatableRead at the Serializable level
 // (thesis Listing 3.4). PostgreSQL runs it with Serializable Snapshot
 // Isolation: besides concurrent updates of the same row, it also aborts
 // transactions whose reads and writes could not occur in any serial order.

@@ -1,0 +1,11 @@
+{
+  "name": "ga-500",
+  "description": "General admission, capacity 100, 500 buyers: all buyers compete for the same counter row.",
+  "kind": "ga",
+  "capacity": 100,
+  "buyers": 500,
+  "seed": 1,
+  "strategies": ["pessimistic", "optimistic", "repeatable-read", "serializable", "atomic"],
+  "warmup": 1,
+  "repetitions": 5
+}

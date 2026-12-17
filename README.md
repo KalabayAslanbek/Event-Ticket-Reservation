@@ -10,6 +10,7 @@ the opening of sales and measures how each strategy behaves under load.
 
 - Docker with Docker Compose
 - Go 1.27 or newer
+- Python 3 with pandas and matplotlib (only for the analysis of results)
 
 ## Quick start
 
@@ -94,9 +95,48 @@ curl localhost:8080/admin/verify
 
 ## Load generator
 
-The load generator performs one run: `prepare`, then all buyers are released at the same
-moment and each sends one purchase request, then `verify`. It runs inside the Compose network
-(Windows refuses more than a few hundred simultaneous connections from the host to a local port):
+A run consists of `prepare`, then all buyers are released at the same moment and each sends one
+purchase request, then `verify`. The load generator runs inside the Compose network (Windows
+refuses more than a few hundred simultaneous connections from the host to a local port).
+
+### Experiments
+
+Every file in `scenarios/` describes one scenario: the kind of ticket, capacity or seats, hot set,
+number of buyers, the strategies to compare, and the number of warm-up and measured runs.
+One command performs all runs of all scenarios (6 scenarios x 5 strategies x (1 warm-up + 5 runs)
+= 180 runs, a few minutes):
+
+```sh
+docker compose up -d --build --wait
+docker compose run --rm loadgen -scenarios /scenarios -experiment exp1
+```
+
+The results are written to `results/exp1/`: for every measured run `<scenario>-<strategy>-r<n>.csv`
+(one row per request) and `<scenario>-<strategy>-r<n>.json` (summary of the run, including the pool
+size of the service). Warm-up runs are verified but their results are discarded. The exit code is 1
+if `verify` failed in any run. `-scenarios` also accepts a single file, e.g. `/scenarios/seat-hot.json`.
+In Git Bash, prefix the command with `MSYS_NO_PATHCONV=1`, otherwise `/scenarios` is rewritten to a
+Windows path.
+
+| Scenario | Kind | Capacity / seats | Hot set | Buyers |
+|----------|------|------------------|---------|--------|
+| `ga-250`, `ga-500`, `ga-1000`, `ga-2000` | general admission | 100 | - | 250 to 2000 |
+| `seat-hot` | seat | 500 | 10 | 1000 |
+| `seat-spread` | seat | 2000 | 2000 | 1000 |
+
+### Analysis
+
+Python 3 with pandas and matplotlib (`pip install -r analysis/requirements.txt`):
+
+```sh
+python analysis/analyze.py results/exp1
+```
+
+It writes to `results/exp1/analysis/`: `runs.csv` (one row per run), `summary.csv` (median, min
+and max of the five runs of every scenario and strategy), `tables.tex` (results table for the
+thesis) and the charts as PDF and PNG.
+
+### Single run
 
 ```sh
 docker compose up -d --build --wait
@@ -115,8 +155,9 @@ docker compose run --rm loadgen -strategy optimistic -kind ga -capacity 100 -buy
 | `-seed` | `1` | seed of the seat choice; the same seed gives every strategy the same choice |
 | `-scenario`, `-run` | `adhoc`, generated | names written to the results |
 
-It prints a summary (outcomes, attempts, latency percentiles, throughput, verify) and writes one
-CSV row per request to `results/<run>.csv`; it exits with code 1 if `verify` fails. Before the
+It prints a summary (outcomes, attempts, latency percentiles, throughput, verify) and writes
+`results/<run>.csv` (one row per request) and `results/<run>.json` (summary); it exits with code 1
+if `verify` fails. Before the
 release it opens one connection per buyer, so that connection setup is not part of the measured
 response times (the summary reports how many requests still had to open one).
 
@@ -163,5 +204,3 @@ analysis/            Python scripts for statistics and charts
 docker-compose.yml   PostgreSQL and the ticket service
 Dockerfile           images of the ticket service and the load generator
 ```
-
-Directories are added as the implementation progresses.

@@ -41,6 +41,8 @@ type prepareResponse struct {
 	EventID int64   `json:"eventId"`
 	SeatIDs []int64 `json:"seatIds"`
 	UserIDs []int64 `json:"userIds"`
+	// PoolSize is reported so that the load generator can record it with the results.
+	PoolSize int32 `json:"poolSize"`
 }
 
 // prepare starts a new experiment run (FR4): it resets the data, creates the
@@ -94,9 +96,10 @@ func (s *Server) prepare(w http.ResponseWriter, r *http.Request) {
 		"duration", time.Since(start),
 	)
 	writeJSON(w, http.StatusOK, prepareResponse{
-		EventID: seeded.EventID,
-		SeatIDs: seeded.SeatIDs,
-		UserIDs: seeded.UserIDs,
+		EventID:  seeded.EventID,
+		SeatIDs:  seeded.SeatIDs,
+		UserIDs:  seeded.UserIDs,
+		PoolSize: s.pool.Config().MaxConns,
 	})
 }
 

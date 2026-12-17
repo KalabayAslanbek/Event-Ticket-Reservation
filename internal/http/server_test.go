@@ -39,7 +39,8 @@ func TestPrepareAndGetEvent(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("prepare: status %d, body %v", status, body)
 	}
-	if body["eventId"] != 1.0 || len(body["seatIds"].([]any)) != 50 || len(body["userIds"].([]any)) != 30 {
+	if body["eventId"] != 1.0 || len(body["seatIds"].([]any)) != 50 || len(body["userIds"].([]any)) != 30 ||
+		body["poolSize"] != 4.0 {
 		t.Errorf("prepare: unexpected body %v", body)
 	}
 
